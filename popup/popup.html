@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BaixaTudo</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <img src="../icons/icon48.png" alt="" width="30" height="30">
+      <div class="brand-txt">
+        <strong>BaixaTudo</strong>
+        <span id="site">carregando…</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnDeep" class="btn ghost" title="Rola a página inteira para carregar imagens e vídeos que só aparecem ao rolar (lazy-load / scroll infinito) e vasculha de novo">
+        <svg viewBox="0 0 24 24"><path d="m7 5 5 5 5-5"/><path d="m7 12 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>Varredura profunda</span>
+      </button>
+      <button id="btnRescan" class="icon-btn" title="Vasculhar de novo">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+      </button>
+      <button id="btnExpand" class="icon-btn" title="Abrir em uma aba (tela grande)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 15v5h-5"/><path d="m4 4 6 6"/><path d="m20 20-6-6"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn" title="Configurações">
+        <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-k="all">Tudo <b data-c="all">0</b></button>
+    <button class="tab" data-k="image">Imagens <b data-c="image">0</b></button>
+    <button class="tab" data-k="video">Vídeos <b data-c="video">0</b></button>
+    <button class="tab" data-k="audio">Áudios <b data-c="audio">0</b></button>
+    <button class="tab" data-k="stream">Streams <b data-c="stream">0</b></button>
+  </nav>
+
+  <div class="toolbar">
+    <label class="field">
+      <span>Tamanho mín.</span>
+      <select id="minSize">
+        <option value="0">Qualquer</option>
+        <option value="100">100px+</option>
+        <option value="150">150px+</option>
+        <option value="300">300px+</option>
+        <option value="600">600px+</option>
+        <option value="1000">1000px+</option>
+      </select>
+    </label>
+    <label class="switch" title="Esconde miniaturas quando existe a versão grande, qualidades menores do mesmo vídeo e sub-playlists">
+      <input type="checkbox" id="bestOnly"><i></i><span>Só a melhor qualidade</span>
+    </label>
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Filtrar por nome ou URL…" autocomplete="off">
+    </div>
+    <select id="sort" title="Ordenar">
+      <option value="page">Ordem da página</option>
+      <option value="big">Maiores primeiro</option>
+      <option value="type">Por tipo</option>
+    </select>
+  </div>
+
+  <div id="status" class="status" hidden><span class="spinner"></span><span id="statusText"></span><button id="statusStop" class="link" hidden>parar</button></div>
+
+  <main id="grid" class="grid" tabindex="0"></main>
+  <div id="empty" class="empty" hidden>
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+    <h3 id="emptyTitle">Nada encontrado</h3>
+    <p id="emptyText">Tente a <b>Varredura profunda</b> ou diminua o tamanho mínimo.</p>
+  </div>
+
+  <section id="jobs" class="jobs">
+    <div class="jobs-head">
+      <button id="jobsToggle" class="jobs-toggle">
+        <svg class="chev" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+        Downloads <span id="jobsCount" class="muted">nenhum</span>
+      </button>
+      <div class="jobs-actions">
+        <button id="btnFolder" class="link" title="Abrir a pasta de downloads">Abrir pasta</button>
+        <button id="btnClearJobs" class="link" title="Remove os itens concluídos/falhos da lista">Limpar lista</button>
+      </div>
+    </div>
+    <div id="jobsList" class="jobs-list"></div>
+  </section>
+
+  <footer class="bottom">
+    <label class="chk"><input type="checkbox" id="selAll"><i></i><span>Selecionar visíveis</span></label>
+    <span id="selInfo" class="muted"></span>
+    <button id="btnZip" class="btn zip" title="Junta as fotos e vídeos num único arquivo .zip (os selecionados, ou todos da lista)">
+      <svg viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M10 7h1M10 10h1M10 13h1"/><rect x="9.5" y="15" width="2" height="3" rx=".5"/></svg>
+      <span id="btnZipText">Baixar como ZIP</span>
+    </button>
+    <button id="btnDownload" class="btn primary">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span id="btnDownloadText">Baixar tudo (0)</span>
+    </button>
+  </footer>
+
+  <div id="backdrop" class="backdrop" hidden></div>
+  <aside id="settings" class="drawer" hidden>
+    <div class="drawer-head">
+      <strong>Configurações</strong>
+      <button id="settingsClose" class="icon-btn" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <label class="set col">
+        <span>Pasta (dentro de Downloads)</span>
+        <input id="setFolder" type="text" spellcheck="false" placeholder="BaixaTudo/{site}">
+        <small>Use <code>{site}</code>, <code>{title}</code> (título da página) e <code>{date}</code>. Vazio = direto em Downloads.</small>
+      </label>
+      <label class="set"><input type="checkbox" id="setUpgrade"><span>Buscar a versão <b>original/maior</b> das imagens (X/Twitter, Pinterest, Reddit, Google, Wikipédia, WordPress, Tumblr, Imgur…)</span></label>
+      <label class="set"><input type="checkbox" id="setConvert"><span>Converter streams <code>.ts</code> em <b>.mp4</b> e juntar vídeo + áudio separados</span></label>
+      <label class="set"><input type="checkbox" id="setAds"><span>Ignorar <b>anúncios</b> e rastreadores</span></label>
+      <label class="set"><input type="checkbox" id="setSaveAs"><span>Perguntar onde salvar cada arquivo</span></label>
+      <label class="set row">
+        <span>Segmentos baixados em paralelo (streams)</span>
+        <input id="setConc" type="number" min="1" max="16" step="1">
+      </label>
+      <div class="set-actions">
+        <button id="btnForget" class="btn ghost">Limpar memória desta página</button>
+      </div>
+      <div class="tips">
+        <strong>Dicas</strong>
+        <ul>
+          <li>Galerias e feeds que carregam ao rolar: use <b>Varredura profunda</b>.</li>
+          <li>Vídeos que tocam por stream aparecem na aba <b>Streams</b> (HLS/DASH). Dê play no vídeo para que ele seja detectado.</li>
+          <li>Clique com o botão direito em qualquer imagem/vídeo → <b>BaixaTudo: baixar na melhor qualidade</b>.</li>
+          <li>Conteúdo com DRM (Netflix, Prime, Spotify…) não pode ser baixado.</li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="../lib/common.js"></script>
+<script src="../lib/manifests.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
