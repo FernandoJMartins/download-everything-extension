@@ -200,6 +200,11 @@ async function scan(quiet) {
       frames = await chrome.scripting.executeScript({ target: { tabId }, func: scanFunc, args: [{}] });
     } catch (e2) { S.scanError = (e2 && e2.message) || String(e2); }
   }
+  // Pergunta aos players (JW Player, video.js…) qual é o vídeo de conteúdo (separa de anúncios)
+  try {
+    const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
+    frames = BT.mergePlayerResults(frames || [], probes);
+  } catch { /* página sem acesso */ }
   let sniffed = [];
   try {
     const r = await chrome.runtime.sendMessage({ type: 'get-sniffed', tabId });
@@ -473,13 +478,15 @@ function qualityLabel(it) {
   const parts = [];
   const q = it.quality || (it.kind === 'video' ? it.h : 0);
   if (q) parts.push(q >= 2160 ? '4K' : q + 'p');
-  else if (it.label && it.label.length <= 12) parts.push(it.label);
+  else if (it.label && it.label.length <= 12 && !/^(hls|dash)$/i.test(it.label)) parts.push(it.label);
   if (it.live) parts.push('AO VIVO');
   return parts.join(' • ');
 }
 function displayName(it) {
   if (it.url.startsWith('data:')) return 'imagem embutida';
   const n = BT.baseNameFromUrl(it.url);
+  // ex.: "playlist.m3u8" → título do vídeo (ou da página, que é o nome usado ao salvar)
+  if (n && BT.isGenericName(n)) { const t = it.name || (it.main && S.tab && S.tab.title); if (t) return t; }
   if (n && !/[{}]/.test(n) && n.length < 140) return n;
   return it.name || (it.url.startsWith('blob:') ? 'arquivo da página' : BT.hostOf(it.url));
 }

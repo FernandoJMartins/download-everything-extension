@@ -630,6 +630,14 @@ async function handleZip({ tabId, pageUrl, title, items }) {
 }
 
 async function scanTab(tabId) {
+  const frames = await scanFrames(tabId);
+  try {
+    const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
+    return BT.mergePlayerResults(frames, probes);
+  } catch { return frames; }
+}
+
+async function scanFrames(tabId) {
   try {
     await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['lib/common.js', 'content/scanner.js'] });
     return await chrome.scripting.executeScript({
