@@ -169,6 +169,7 @@ body.full .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); 
   border-radius: 6px; background: rgba(8, 10, 15, .78); backdrop-filter: blur(4px); pointer-events: none;
 }
 .badge.kind { top: 6px; left: 6px; }
+.badge.main { top: 28px; left: 6px; color: #0b0d12; background: linear-gradient(135deg, #34d399, #22d3ee); }
 .card.k-image .badge.kind { color: var(--k-image); }
 .card.k-video .badge.kind { color: var(--k-video); }
 .card.k-audio .badge.kind { color: var(--k-audio); }

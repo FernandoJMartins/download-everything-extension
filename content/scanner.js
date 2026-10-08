@@ -208,6 +208,16 @@
     const dur = isFinite(v.duration) ? v.duration : 0;
     const thumb = poster || (isAudio ? null : frameThumb(v));
     const name = (v.title || v.getAttribute('aria-label') || '').trim().slice(0, 100);
+    // Prévia de hover (miniatura que toca muda, em loop, sem controles) x player principal
+    const tags = ((v.className && v.className.baseVal !== undefined ? v.className.baseVal : v.className) || '') + ' ' + (v.id || '') +
+      ' ' + ((v.parentElement && v.parentElement.className) || '');
+    const w = v.clientWidth || 0;
+    const preview = !isAudio && (/(preview|trailer|teaser|hover|thumb)/i.test(tags) ||
+      (v.loop && (v.muted || v.hasAttribute('muted')) && !v.controls && w < 480));
+    const inPlayerFrame = window !== window.top && w >= window.innerWidth * 0.7;
+    const main = !isAudio && !preview && (w >= 400 || inPlayerFrame || (v.controls && w >= 240));
+    // Tocando via MSE (blob:): a resolução real vale para o stream (HLS/DASH) declarado no mesmo player
+    const playingMse = curAbs && curAbs.startsWith('blob:') && v.videoHeight;
     const seen = new Set();
     for (const o of found) {
       if (seen.has(o.url)) continue;
@@ -218,8 +228,12 @@
         url: o.url, kind: o.kind, group: g, thumb, name, duration: dur, src: baseKind,
         quality: o.q || BT.qualityOf(o.url) || (isCur ? v.videoHeight : 0),
         w: isCur ? v.videoWidth : 0, h: isCur ? v.videoHeight : 0,
-        label: o.label ? o.label.slice(0, 24) : ''
+        label: o.label ? o.label.slice(0, 24) : '',
+        main: main && !o.url.startsWith('blob:'), preview: preview || undefined
       };
+      if (playingMse && (o.kind === 'hls' || o.kind === 'dash') && !it.quality) {
+        it.quality = v.videoHeight; it.w = v.videoWidth; it.h = v.videoHeight;
+      }
       if (o.url.startsWith('blob:')) it.viaPage = true;
       else if (isSWStream(o.url)) it.viaPage = true;
       add(it);
@@ -263,11 +277,12 @@
       if (looksUrl(v)) {
         const a = abs(v);
         const k = a && BT.kindFromUrl(a);
-        if (k) { if (!consumed.has(a)) add({ url: a, kind: k, src: 'attr' }); continue; }
+        if (k) { if (!consumed.has(a)) add({ url: a, kind: k, src: 'attr', preview: (k === 'video' && PREVIEW_ATTR.test(n)) || undefined }); continue; }
       }
-      for (const u of BT.extractMediaUrls(v, document.baseURI)) if (!consumed.has(u)) add({ url: u, kind: BT.kindFromUrl(u), src: 'attr' });
+      for (const u of BT.extractMediaUrls(v, document.baseURI)) if (!consumed.has(u)) add({ url: u, kind: BT.kindFromUrl(u), src: 'attr', preview: PREVIEW_ATTR.test(n) || undefined });
     }
   }
+  const PREVIEW_ATTR = /(trailer|preview|teaser|hover|sample|thumb)/i;
 
   /* ---------------- Varredura ---------------- */
   globalThis.__btScan = async (opts = {}) => {
@@ -284,6 +299,8 @@
         for (const k of ['thumb', 'name', 'group', 'label', 'thumbOf']) if (!prev[k] && it[k]) prev[k] = it[k];
         if (it.alts) prev.alts = [...new Set([...(prev.alts || []), ...it.alts])].filter(u => u !== prev.url);
         if (WEAK_SRC.has(prev.src) && !WEAK_SRC.has(it.src)) { prev.src = it.src; if (it.viaPage) prev.viaPage = true; }
+        if (it.main) { prev.main = true; prev.preview = undefined; }
+        else if (!it.preview && !prev.main) prev.preview = undefined;
         return;
       }
       if (map.size > 8000) return;
@@ -339,12 +356,32 @@
         if (/video|stream|contenturl/.test(key) || /audio/.test(key)) continue; // geralmente é a URL de um player, não do arquivo
         k = 'image';
       }
-      add({ url, kind: k, src: 'meta' });
+      add({ url, kind: k, src: 'meta', main: (k !== 'image' && /video/.test(key)) || undefined });
     }
     for (const l of document.querySelectorAll('link[rel~="image_src"], link[rel="preload"][as="image"], link[rel="preload"][as="video"], link[rel="preload"][as="fetch"]')) {
       const url = abs(l.getAttribute('href'));
       const k = url && (BT.kindFromUrl(url) || (l.getAttribute('as') === 'image' ? 'image' : null));
       if (k && !consumed.has(url)) add({ url, kind: k, src: 'meta' });
+    }
+    // 3b) dados estruturados (schema.org VideoObject): indicam o vídeo principal da página
+    for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        const walk = (o, depth) => {
+          if (!o || typeof o !== 'object' || depth > 8) return;
+          if (Array.isArray(o)) { o.forEach(x => walk(x, depth + 1)); return; }
+          const types = [].concat(o['@type'] || []);
+          if (types.some(t => /VideoObject/i.test(String(t)))) {
+            const thumb = abs([].concat(o.thumbnailUrl || o.thumbnail || [])[0]);
+            for (const key of ['contentUrl', 'contentURL', 'url']) {
+              const u = typeof o[key] === 'string' ? abs(o[key]) : null;
+              const k = u && BT.kindFromUrl(u);
+              if (k && k !== 'image') add({ url: u, kind: k, src: 'meta', main: true, thumb: thumb || undefined, name: String(o.name || '').slice(0, 100) });
+            }
+          }
+          for (const val of Object.values(o)) if (val && typeof val === 'object') walk(val, depth + 1);
+        };
+        walk(JSON.parse(s.textContent), 0);
+      } catch { /* JSON inválido */ }
     }
     // 4) scripts embutidos / JSON / <noscript> / <template>
     for (const s of document.querySelectorAll('script:not([src]), noscript, template')) {
@@ -395,7 +432,8 @@
         url: it.url, kind: it.kind, w: it.w || 0, h: it.h || 0, approx: !!it.approx, name: it.name || '', src: it.src,
         alts: it.alts || undefined, thumb: it.thumb || undefined, thumbOf: it.thumbOf || undefined, group: it.group || undefined,
         quality: it.quality || 0, duration: it.duration || 0, label: it.label || '', viaPage: !!it.viaPage, mse: !!it.mse,
-        size: it.size || 0, mime: it.mime || '', referer: it.referer
+        size: it.size || 0, mime: it.mime || '', referer: it.referer,
+        main: !!it.main || undefined, preview: (!it.main && !!it.preview) || undefined
       });
     }
     return { href: location.href, title: document.title, items };

@@ -305,9 +305,10 @@ function render() {
   });
   const counts = { all: base.length, image: 0, video: 0, audio: 0, stream: 0 };
   for (const it of base) counts[BT.tabOf(it)]++;
+  counts.video += counts.stream; // a aba Vídeos também mostra os streams
   for (const b of $$('[data-c]')) b.textContent = counts[b.dataset.c] || 0;
 
-  let vis = S.kind === 'all' ? base : base.filter(it => BT.tabOf(it) === S.kind);
+  let vis = S.kind === 'all' ? base : base.filter(it => BT.inTab(it, S.kind));
   if (S.search) {
     const q = S.search.toLowerCase();
     vis = vis.filter(it => (it.url + ' ' + (it.name || '') + ' ' + (it.label || '')).toLowerCase().includes(q));
@@ -319,6 +320,8 @@ function render() {
     const order = { stream: 0, video: 1, audio: 2, image: 3 };
     vis = vis.slice().sort((a, b) => order[BT.tabOf(a)] - order[BT.tabOf(b)]);
   }
+  // O vídeo principal da página sempre primeiro
+  vis = vis.filter(it => it.main).concat(vis.filter(it => !it.main));
   S.visible = vis;
 
   const grid = $('#grid');
@@ -363,6 +366,7 @@ function buildCard(it) {
     <div class="thumb">
       <div class="ph">${phIcon(it)}</div>
       <span class="badge kind"></span>
+      <span class="badge main" hidden>★ PRINCIPAL</span>
       <span class="badge q"></span>
       <button class="sel" data-act="sel" title="Selecionar">${ICON.check}</button>
       <div class="acts">
@@ -493,6 +497,7 @@ function updateCard(it) {
   if (!el) return;
   el.className = 'card k-' + BT.tabOf(it) + (S.selected.has(it.key) ? ' selected' : '') + (it.broken ? ' broken' : '');
   el.querySelector('.kind').textContent = kindLabel(it);
+  el.querySelector('.main').hidden = !it.main;
   const q = el.querySelector('.q');
   q.textContent = qualityLabel(it);
   q.classList.toggle('drm', !!it.drm);
