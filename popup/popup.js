@@ -54,7 +54,8 @@ async function init() {
   bindUI();
   try {
     const { settings } = await chrome.storage.sync.get('settings');
-    S.settings = { ...BT.DEFAULT_SETTINGS, ...(settings || {}) };
+    S.settings = BT.loadSettings(settings);
+    if (settings && settings.folder !== S.settings.folder) saveSettings();
   } catch { /* padrão */ }
   applySettingsToUI();
 
@@ -758,7 +759,7 @@ function openJobs(open) { $('#jobs').classList.toggle('open', open); }
 function jobTab(kind) { return kind === 'hls' || kind === 'dash' ? 'stream' : (kind || 'image'); }
 function statusLabel(j, pct) {
   switch (j.status) {
-    case 'queued': return 'na fila';
+    case 'queued': return j.attempt > 1 ? `nova tentativa ${j.attempt}/3` : 'na fila';
     case 'running': return pct > 0 ? pct + '%' : 'baixando';
     case 'done': return 'concluído ✓';
     case 'error': return 'falhou';
@@ -769,7 +770,7 @@ function statusLabel(j, pct) {
 function jobRow(j) {
   const p = S.dlProgress.has(j.id) ? S.dlProgress.get(j.id) : (j.progress || 0);
   const pct = Math.round(p * 100);
-  const note = j.status === 'error' ? j.error : j.status === 'running' ? (j.note || '')
+  const note = j.status === 'error' ? j.error : (j.status === 'running' || j.status === 'queued') ? (j.note || '')
     : (j.status === 'done' ? (j.info || (j.size ? BT.formatBytes(j.size) : '')) : '');
   const indet = j.status === 'running' && !pct ? ' indet' : '';
   const acts = (j.status === 'running' || j.status === 'queued') ? `<button data-jact="cancel" title="Cancelar">${ICON.x}</button>`

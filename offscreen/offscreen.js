@@ -442,7 +442,6 @@ async function saveOutputs(ctx, outs) {
 }
 
 /* ---------------- ZIP ---------------- */
-const ZIP_DIR = { image: 'fotos', video: 'videos', hls: 'videos', dash: 'videos', audio: 'audios' };
 
 /** Contexto de um item dentro do ZIP: o progresso dele vira uma fração do progresso total. */
 function subCtx(ctx, it, i, n) {
@@ -534,7 +533,6 @@ async function runZip(ctx) {
   const items = ctx.job.items || [];
   const n = items.length;
   if (!n) throw new Error('Nenhum item para compactar');
-  const useDirs = new Set(items.map(it => ZIP_DIR[it.kind] || 'outros')).size > 1;
   const used = new Set();
   const entries = [];
   const failed = [];
@@ -547,8 +545,7 @@ async function runZip(ctx) {
     try {
       const outs = await itemOutputs(sub, it);
       for (const o of outs) {
-        const dir = useDirs ? (ZIP_DIR[it.kind] || 'outros') + '/' : '';
-        const name = BTZip.uniqueName(dir + (BT.sanitize(it.baseName + (o.suffix || ''), 140) || 'arquivo') + '.' + o.ext, used);
+        const name = BTZip.uniqueName((BT.sanitize(it.baseName + (o.suffix || ''), 140) || 'arquivo') + '.' + o.ext, used);
         sub.progress(1, 'conferindo…');
         const { crc, size } = await BTZip.crcOfParts(o.parts);
         entries.push({ name, parts: o.parts, crc, size });

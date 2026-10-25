@@ -14,12 +14,13 @@ Atalho: **Alt + Shift + D** abre a extensão.
 ## Como usar
 
 - Abra o site, clique no ícone do BaixaTudo e use **Baixar tudo** — ou selecione só o que quiser (clique nos cards, Shift+clique seleciona um intervalo, Ctrl+A seleciona todos).
-- **Baixar como ZIP**: junta tudo (ou só os selecionados) num único `.zip`, com as fotos em `fotos/` e os vídeos em `videos/`. Streams entram já convertidos em `.mp4`. Se algum item falhar, o ZIP inclui um `falhas.txt` explicando qual e por quê.
+- **Baixar como ZIP**: junta tudo (ou só os selecionados) num único `.zip`, sem subpastas. Streams entram já convertidos em `.mp4`. Se algum item falhar, o ZIP inclui um `falhas.txt` explicando qual e por quê.
 - **Varredura profunda**: rola a página inteira sozinha para carregar galerias e feeds de rolagem infinita, e depois vasculha de novo.
 - **Vídeos em stream**: dê play no vídeo antes de abrir a extensão. Eles aparecem na aba **Streams** (HLS/DASH) e são baixados como um único `.mp4`, na melhor resolução, com áudio e vídeo juntos.
 - **Botão direito** em qualquer imagem/vídeo → *BaixaTudo: baixar na melhor qualidade*. Na página → *baixar TODAS as mídias desta página*.
 - O número no ícone mostra quantos vídeos/áudios/streams foram detectados na aba.
-- Os arquivos vão para `Downloads/BaixaTudo/<site>/` (dá para mudar nas configurações, com `{site}`, `{title}` e `{date}`).
+- Os arquivos vão todos para uma pasta só: `Downloads/BaixaTudo/` (dá para mudar nas configurações; se quiser separar por site, use `BaixaTudo/{site}`).
+- Se a conexão cair ou o servidor falhar, a extensão tenta de novo até **3 vezes** (vídeos grandes continuam de onde pararam). Erros definitivos — arquivo inexistente (404), acesso negado, DRM — aparecem na hora, com o motivo.
 
 ## O que ela encontra
 

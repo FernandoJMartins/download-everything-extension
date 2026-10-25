@@ -13,8 +13,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function getSettings() {
   try {
     const { settings } = await chrome.storage.sync.get('settings');
-    return { ...BT.DEFAULT_SETTINGS, ...(settings || {}) };
-  } catch { return { ...BT.DEFAULT_SETTINGS }; }
+    return BT.loadSettings(settings);
+  } catch { return BT.loadSettings(null); }
 }
 
 /* =========================================================================
@@ -175,8 +175,12 @@ const blobDls = new Map(); // downloadId -> blobUrl (arquivos montados no offscr
 const jobsReady = chrome.storage.session.get(['jobs', 'blobDls']).then((r) => {
   for (const j of r.jobs || []) if (!jobs[j.id]) jobs[j.id] = j;
   for (const [k, v] of Object.entries(r.blobDls || {})) blobDls.set(+k, v);
+  for (const j of Object.values(jobs)) {
+    if (j.status === 'queued' && j.retryAt) setTimeout(() => { if (j.status === 'queued') runStep(j); }, Math.max(0, j.retryAt - Date.now()));
+  }
 }).catch(() => {});
 const apiNames = new Map(); // url -> { filename, jobId }
+const dlNames = new Map();  // downloadId -> nome escolhido (vale também ao retomar)
 const pagePending = [];     // downloads disparados pela própria página (blob:)
 let saveT = null;
 
@@ -248,7 +252,7 @@ async function runStep(job) {
   if (!job || job.status === 'canceled') return;
   const st = job.chain[job.step];
   if (!st) return finish(job, 'error', job.lastError || 'Falhou');
-  upd(job, { status: 'running', note: stepNote(st), progress: 0, downloadId: null });
+  upd(job, { status: 'running', note: stepNote(st) + (job.attempt > 1 ? ` (tentativa ${job.attempt}/${MAX_ATTEMPTS})` : ''), progress: 0, downloadId: null, resumes: 0, retryAt: 0 });
   try {
     if (st.t === 'dl') await stepDownload(job, st);
     else if (st.t === 'off') await stepOffscreen(job, st);
@@ -257,18 +261,61 @@ async function runStep(job) {
     failStep(job, (e && e.message) || String(e));
   }
 }
+/* ---------- Novas tentativas ----------
+   Erros passageiros (rede caiu, servidor ocupado, tempo esgotado) são tentados até 3 vezes;
+   erros definitivos (404, acesso negado, DRM, página HTML no lugar da mídia, disco cheio) não. */
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAYS = [3000, 10000]; // espera antes da 2ª e da 3ª tentativa
+const PERMANENT_ERR = /DRM|HTML|MSE|cancelad|USER_CANCELED|USER_SHUTDOWN|FILE_(NO_SPACE|TOO_LARGE|NAME_TOO_LONG|TOO_SHORT|ACCESS_DENIED|VIRUS_INFECTED|BLOCKED|SECURITY_CHECK_FAILED|HASH_MISMATCH)|SERVER_(FORBIDDEN|UNAUTHORIZED|BAD_CONTENT|CERT_PROBLEM)|HTTP 4(0[0-4]|1\d|51)\b|não tem (segmentos|variantes|faixas)|ao vivo não|não é uma playlist|inválid|não suportad|não fragmentad|Nenhum item/i;
+const TRANSIENT_ERR = /NETWORK_|SERVER_FAILED|SERVER_NO_RANGE|SERVER_CONTENT_LENGTH_MISMATCH|CRASH|FILE_FAILED|FILE_TRANSIENT_ERROR|Failed to fetch|NetworkError|network|HTTP (5\d\d|429|408)|Falha de rede|interrompid|timed? ?out|tempo esgotado|reset|não respondeu|indisponível|Resposta vazia|transferir|load failed/i;
+const isTransient = (err) => !PERMANENT_ERR.test(String(err || '')) && TRANSIENT_ERR.test(String(err || ''));
+/** Traduz o erro técnico para o motivo real. */
+function friendlyErr(err) {
+  const s = String(err || '');
+  if (/HTTP (404|410)|SERVER_BAD_CONTENT/.test(s)) return 'Arquivo não encontrado no site (erro 404)';
+  if (/HTTP 403|SERVER_FORBIDDEN/.test(s)) return 'O site bloqueou o acesso a este arquivo (erro 403)';
+  if (/HTTP 401|SERVER_UNAUTHORIZED/.test(s)) return 'O site exige login para este arquivo (erro 401)';
+  if (/HTTP 429/.test(s)) return 'O site limitou o número de downloads (erro 429)';
+  if (/HTTP 5\d\d|SERVER_FAILED/.test(s)) return 'O servidor do site está com problema ou fora do ar';
+  if (/FILE_NO_SPACE/.test(s)) return 'Sem espaço no disco';
+  if (/FILE_(ACCESS_DENIED|NAME_TOO_LONG|BLOCKED)/.test(s)) return 'O Windows não deixou salvar o arquivo (' + s.replace(/^.*(FILE_\w+).*$/, '$1') + ')';
+  if (/NETWORK_|Failed to fetch|NetworkError|Falha de rede/i.test(s)) return 'Falha de conexão com o site';
+  return s;
+}
+const shortErr = (err) => friendlyErr(err).slice(0, 70);
+/** Erro mais informativo da tentativa: um definitivo (404, DRM…) ou um que não seja o genérico "Failed to fetch". */
+function bestErr(errs, fallback) {
+  return errs.find(e => PERMANENT_ERR.test(e)) || errs.find(e => !/Failed to fetch|NetworkError/i.test(e)) || fallback;
+}
+
 function failStep(job, err, fatal) {
   if (!job || job.status === 'canceled' || job.status === 'done') return;
   job.lastError = err;
+  job.errs = [...(job.errs || []), err].slice(-12);
   if (!fatal && job.step < job.chain.length - 1) {
     job.step++;
     saveJobs();
     runStep(job);
-  } else {
-    let msg = err;
-    if (job.mse && !fatal) msg = 'Vídeo em stream (MSE): baixe o item da aba "Streams" (HLS/DASH).';
-    finish(job, 'error', msg);
+    return;
   }
+  // Todas as estratégias falharam nesta tentativa: se os erros foram passageiros, recomeça (até 3x).
+  // Um erro definitivo (404, 403, DRM, página HTML…) encerra na hora: tentar de novo não adianta.
+  const attempt = job.attempt || 1;
+  const permanent = job.errs.some(e => PERMANENT_ERR.test(e));
+  err = bestErr(job.errs, err);
+  if (!fatal && !permanent && attempt < MAX_ATTEMPTS && job.errs.some(isTransient)) {
+    const delay = RETRY_DELAYS[attempt - 1] || 10000;
+    upd(job, {
+      attempt: attempt + 1, step: 0, errs: [], status: 'queued', downloadId: null, progress: 0, retryAt: Date.now() + delay,
+      note: `Falhou (${shortErr(err)}). Tentativa ${attempt + 1} de ${MAX_ATTEMPTS} em ${delay / 1000}s…`
+    });
+    setTimeout(() => { if (jobs[job.id] === job && job.status === 'queued') runStep(job); }, delay);
+    return;
+  }
+  let msg = friendlyErr(err);
+  if (job.mse && !fatal) msg = 'Vídeo em stream (MSE): baixe o item da aba "Streams" (HLS/DASH).';
+  if (attempt > 1) msg += ` — desisti após ${attempt} tentativas`;
+  finish(job, 'error', msg);
 }
 function finish(job, status, err) {
   upd(job, { status, error: err || '', progress: status === 'done' ? 1 : job.progress, note: '' });
@@ -335,7 +382,18 @@ chrome.downloads.onChanged.addListener(async (d) => {
     } else if (state === 'interrupted') {
       const err = (d.error && d.error.current) || 'INTERRUPTED';
       if (err === 'USER_CANCELED') finish(job, 'canceled');
-      else failStep(job, 'Download interrompido: ' + err);
+      else if (isTransient(err) && (job.resumes || 0) < MAX_ATTEMPTS - 1) {
+        const id = d.id;
+        const [it] = await chrome.downloads.search({ id }).catch(() => []);
+        if (!it || !it.canResume || !(it.bytesReceived > 0)) { failStep(job, 'Download interrompido: ' + err); return; }
+        // A conexão caiu no meio: retoma o mesmo download de onde parou em vez de recomeçar
+        job.resumes = (job.resumes || 0) + 1;
+        upd(job, { note: `Conexão caiu em ${BT.formatBytes(it.bytesReceived)}. Continuando de onde parou (${job.resumes + 1}/${MAX_ATTEMPTS})…` });
+        setTimeout(async () => {
+          if (job.downloadId !== id || job.status !== 'running') return;
+          try { await chrome.downloads.resume(id); } catch { failStep(job, 'Download interrompido: ' + err); }
+        }, 2000 * job.resumes);
+      } else failStep(job, 'Download interrompido: ' + err);
     }
   } else if (state === 'interrupted' && job.outDownloads && job.outDownloads.includes(d.id)) {
     const err = (d.error && d.error.current) || 'INTERRUPTED';
@@ -345,9 +403,15 @@ chrome.downloads.onChanged.addListener(async (d) => {
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   // Downloads da própria extensão: garante o nome/pasta escolhidos
+  if (item.byExtensionId === chrome.runtime.id && dlNames.has(item.id)) {
+    suggest({ filename: dlNames.get(item.id), conflictAction: 'uniquify' });
+    return;
+  }
   if (item.byExtensionId === chrome.runtime.id && apiNames.has(item.url)) {
     const { filename, jobId } = apiNames.get(item.url);
     apiNames.delete(item.url);
+    dlNames.set(item.id, filename);
+    if (dlNames.size > 500) dlNames.delete(dlNames.keys().next().value);
     suggest({ filename, conflictAction: 'uniquify' });
     // Veio uma página HTML no lugar da mídia? Cancela antes de virar um ".htm" e tenta outro método.
     const job = jobId && jobs[jobId];
@@ -770,7 +834,7 @@ const handlers = {
     await jobsReady;
     const job = jobs[m.id];
     if (!job) return { ok: false };
-    upd(job, { step: 0, status: 'queued', error: '', lastError: '', outDownloads: [], rejected: [], info: '' });
+    upd(job, { step: 0, status: 'queued', error: '', lastError: '', outDownloads: [], rejected: [], info: '', attempt: 1, errs: [], resumes: 0, retryAt: 0 });
     runStep(job);
     return { ok: true };
   },
