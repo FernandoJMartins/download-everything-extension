@@ -463,13 +463,14 @@
       const sm = location.pathname.match(/\/status\/(\d+)/);
       tweetMain = sm ? sm[1] : undefined;
       for (const art of document.querySelectorAll('article')) {
-        if (!art.querySelector('video, [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="previewInterstitial"]')) continue;
+        // vídeo, player ou miniatura de vídeo (o X às vezes só mostra a imagem até dar play)
+        if (!art.querySelector('video, [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="previewInterstitial"], img[src*="_video_thumb"], img[src*="tweet_video_thumb"]')) continue;
         for (const a of art.querySelectorAll('a[href*="/status/"]')) {
           const m = (a.getAttribute('href') || '').match(/\/status\/(\d+)/);
           if (m) store.tweets.add(m[1]);
         }
       }
-      if (tweetMain && document.querySelector('video, [data-testid="videoPlayer"]')) store.tweets.add(tweetMain);
+      if (tweetMain) store.tweets.add(tweetMain); // tweet aberto: sempre consulta (sem vídeo, a API só não devolve nada)
       tweets = [...store.tweets];
     }
     return { href: location.href, title: document.title, items, tweets, tweetMain };
