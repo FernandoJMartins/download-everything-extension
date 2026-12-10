@@ -425,6 +425,26 @@
       } finally { clearTimeout(t); }
     }));
 
+    // Reddit: v.redd.it/<id>/HLSPlaylist.m3u8 e DASHPlaylist.mpd são o mesmo vídeo (mostra um só);
+    // numa página de post, é o vídeo principal
+    if (/(^|\.)reddit\.com$/.test(location.hostname)) {
+      const post = /\/comments\//.test(location.pathname);
+      for (const it of map.values()) {
+        const m = /^https:\/\/v\.redd\.it\/([a-z0-9]+)\//i.exec(it.url);
+        if (!m || (it.kind !== 'hls' && it.kind !== 'dash' && it.kind !== 'video')) continue;
+        it.group = 'reddit-' + m[1];
+        if (it.kind === 'hls') it.quality = it.quality || 1; // preferido (traz o áudio junto)
+        if (post) it.main = true;
+      }
+      for (const el of document.querySelectorAll('shreddit-player, shreddit-player-2')) {
+        const u = abs(el.getAttribute('src') || '');
+        const k = u && BT.kindFromUrl(u);
+        if (k === 'hls' || k === 'dash') {
+          const m = /v\.redd\.it\/([a-z0-9]+)\//i.exec(u);
+          add({ url: u, kind: k, src: 'video', group: m ? 'reddit-' + m[1] : undefined, main: post || undefined, thumb: abs(el.getAttribute('poster') || '') || undefined, quality: k === 'hls' ? 1 : 0 });
+        }
+      }
+    }
     const items = [];
     for (const it of map.values()) {
       if (it.dead) continue;
@@ -436,7 +456,23 @@
         main: !!it.main || undefined, preview: (!it.main && !!it.preview) || undefined
       });
     }
-    return { href: location.href, title: document.title, items };
+    // X / Twitter: IDs dos tweets com vídeo (o vídeo em si é resolvido pela extensão)
+    let tweets, tweetMain;
+    if (/(^|\.)(x|twitter)\.com$/.test(location.hostname)) {
+      store.tweets = store.tweets || new Set();
+      const sm = location.pathname.match(/\/status\/(\d+)/);
+      tweetMain = sm ? sm[1] : undefined;
+      for (const art of document.querySelectorAll('article')) {
+        if (!art.querySelector('video, [data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="previewInterstitial"]')) continue;
+        for (const a of art.querySelectorAll('a[href*="/status/"]')) {
+          const m = (a.getAttribute('href') || '').match(/\/status\/(\d+)/);
+          if (m) store.tweets.add(m[1]);
+        }
+      }
+      if (tweetMain && document.querySelector('video, [data-testid="videoPlayer"]')) store.tweets.add(tweetMain);
+      tweets = [...store.tweets];
+    }
+    return { href: location.href, title: document.title, items, tweets, tweetMain };
   };
 
   /* ---------------- Rolagem automática (carrega lazy-load / scroll infinito) ---------------- */

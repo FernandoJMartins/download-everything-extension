@@ -206,6 +206,7 @@ async function scan(quiet) {
     const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
     frames = BT.mergePlayerResults(frames || [], probes);
   } catch { /* página sem acesso */ }
+  try { frames = await BT.addTwitterItems(frames); } catch { /* ok */ }
   let sniffed = [];
   try {
     const r = await chrome.runtime.sendMessage({ type: 'get-sniffed', tabId });

@@ -697,7 +697,7 @@ async function scanTab(tabId) {
   const frames = await scanFrames(tabId);
   try {
     const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
-    return BT.mergePlayerResults(frames, probes);
+    return await BT.addTwitterItems(BT.mergePlayerResults(frames, probes));
   } catch { return frames; }
 }
 
