@@ -134,6 +134,7 @@ function bindUI() {
   $('#setConvert').addEventListener('change', (e) => { S.settings.convertTs = e.target.checked; saveSettings(); });
   $('#setAds').addEventListener('change', (e) => { S.settings.skipAds = e.target.checked; saveSettings(); rebuild(); });
   $('#setSaveAs').addEventListener('change', (e) => { S.settings.saveAs = e.target.checked; saveSettings(); });
+  $('#setOverlay').addEventListener('change', (e) => { S.settings.overlay = e.target.checked; saveSettings(); });
   $('#setConc').addEventListener('change', (e) => {
     S.settings.concurrency = Math.max(1, Math.min(16, +e.target.value || 6));
     e.target.value = S.settings.concurrency;
@@ -175,6 +176,7 @@ function applySettingsToUI() {
   $('#setConvert').checked = S.settings.convertTs !== false;
   $('#setAds').checked = !!S.settings.skipAds;
   $('#setSaveAs').checked = !!S.settings.saveAs;
+  $('#setOverlay').checked = S.settings.overlay !== false;
   $('#setConc').value = S.settings.concurrency || 6;
 }
 function saveSettings() { chrome.storage.sync.set({ settings: S.settings }).catch(() => {}); }

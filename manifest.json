@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BaixaTudo — Baixador de Imagens e Vídeos",
   "short_name": "BaixaTudo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Vasculha a página e baixa todas as imagens, vídeos, áudios e streams (HLS/DASH) na maior qualidade possível.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -58,6 +58,18 @@
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "lib/common.js",
+        "content/scanner.js",
+        "content/overlay.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ]
 }

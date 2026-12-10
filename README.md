@@ -13,6 +13,8 @@ Atalho: **Alt + Shift + D** abre a extensão.
 
 ## Como usar
 
+- **Botão Baixar sobre a mídia:** passe o mouse em cima de qualquer vídeo ou imagem e clique em **Baixar** — vai direto na melhor qualidade (vídeo baixa vídeo, imagem baixa imagem; banners e anúncios não ganham botão). Dá para desligar em Configurações.
+
 - Abra o site, clique no ícone do BaixaTudo e use **Baixar tudo** — ou selecione só o que quiser (clique nos cards, Shift+clique seleciona um intervalo, Ctrl+A seleciona todos).
 - **Baixar como ZIP**: junta tudo (ou só os selecionados) num único `.zip`, sem subpastas. Streams entram já convertidos em `.mp4`. Se algum item falhar, o ZIP inclui um `falhas.txt` explicando qual e por quê.
 - **Varredura profunda**: rola a página inteira sozinha para carregar galerias e feeds de rolagem infinita, e depois vasculha de novo.

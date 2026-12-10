@@ -843,6 +843,39 @@ const handlers = {
   'download-all-tab': async (m) => { const tab = await chrome.tabs.get(m.tabId); return downloadAllFromTab(tab); },
   'ensure-referers': async (m) => { await ensureReferers(m.pairs); return { ok: true }; },
   'ensure-cors': async () => { await ensureCors(); return { ok: true }; },
+  /* Botão "Baixar" sobre a mídia (content/overlay.js): baixa direto na melhor qualidade */
+  'quick-download': async (m, sender) => {
+    const tab = sender && sender.tab;
+    if (!tab || tab.id == null) return { ok: false, error: 'aba indisponível' };
+    const settings = await getSettings();
+    const pageUrl = m.pageUrl || tab.url;
+    let raw = m.raw || null;
+    if (m.tweetId) {
+      // X: MP4 de maior qualidade do tweet (dados do próprio X ou API de embed)
+      await ensureCors();
+      let hooked = [];
+      try { const [h] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: BT.probeXInPage }); hooked = (h && h.result) || []; } catch { /* ok */ }
+      const frames = [{ frameId: 0, result: { href: pageUrl, items: [], tweets: [m.tweetId], tweetMain: m.tweetId } }];
+      await BT.addTwitterItems(frames, hooked.filter(h => h.id === m.tweetId));
+      const v = frames[0].result.items.find(i => i.src === 'twitter' && String(i.name || '').includes(m.tweetId));
+      if (v) raw = v;
+    } else if (m.redgifsId) {
+      await ensureCors();
+      const v = (await BT.fetchRedgifs([m.redgifsId]))[0];
+      if (v) raw = v;
+    }
+    if (raw && raw.url && raw.url.startsWith('blob:') && raw.kind !== 'image') {
+      // vídeo tocando por stream (MSE): usa o stream detectado na rede
+      const st = await bestStreamFor(tab.id, tab.url);
+      if (st) raw = { url: st.url, kind: st.kind, referer: st.referer || pageUrl, name: m.title };
+    }
+    if (!raw || !raw.url) return { ok: false, error: 'Não encontrei o arquivo desta mídia. Dê play no vídeo e tente de novo.' };
+    raw.frameId = (sender.frameId || 0);
+    raw.referer = raw.referer || sender.url || pageUrl;
+    const it = BT.prepareItem(raw, settings);
+    await handleDownload({ tabId: tab.id, pageUrl, title: m.title || tab.title, items: [BT.toPayload(it)] });
+    return { ok: true };
+  },
   'clear-sniffed': (m) => { resetTab(m.tabId); return { ok: true }; },
   'cancel-job': async (m) => {
     await jobsReady;
