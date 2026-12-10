@@ -208,7 +208,11 @@ async function scan(quiet) {
   } catch { /* página sem acesso */ }
   try {
     if ((frames || []).some(f => f && f.result && ((f.result.tweets && f.result.tweets.length) || (f.result.redgifs && f.result.redgifs.length)))) await chrome.runtime.sendMessage({ type: 'ensure-cors' });
-    frames = await BT.addTwitterItems(frames);
+    let hooked = [];
+    if (/(^|\.)(x|twitter)\.com$/.test(BT.hostOf(S.tab.url))) {
+      try { const [h] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: BT.probeXInPage }); hooked = (h && h.result) || []; } catch { /* ok */ }
+    }
+    frames = await BT.addTwitterItems(frames, hooked);
     frames = await BT.addRedgifsItems(frames);
   } catch { /* ok */ }
   let sniffed = [];

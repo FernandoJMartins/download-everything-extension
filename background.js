@@ -717,7 +717,9 @@ async function scanTab(tabId) {
   try {
     const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
     await ensureCors();
-    return await BT.addRedgifsItems(await BT.addTwitterItems(BT.mergePlayerResults(frames, probes)));
+    let hooked = [];
+    try { const [h] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: BT.probeXInPage }); hooked = (h && h.result) || []; } catch { /* ok */ }
+    return await BT.addRedgifsItems(await BT.addTwitterItems(BT.mergePlayerResults(frames, probes), hooked));
   } catch { return frames; }
 }
 
