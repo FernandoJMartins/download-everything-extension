@@ -49,7 +49,7 @@ function ensureReferers(pairs) {
       if (!p || !p.url) continue;
       let host;
       try { const u = new URL(p.url); if (!/^https?:$/.test(u.protocol)) continue; host = u.hostname; } catch { continue; }
-      const ref = BT.refererFor(p.referer);
+      const ref = BT.refererOverride(p.url) || BT.refererFor(p.referer);
       if (!ref) continue;
       const cur = refRules.get(host);
       if (cur && cur.referer === ref) continue;
@@ -71,6 +71,25 @@ function ensureReferers(pairs) {
   refLock = refLock.then(run, run);
   return refLock;
 }
+
+/* API de embed do X (cdn.syndication.twimg.com) só libera leitura para platform.twitter.com:
+   libera também para a própria extensão (somente requisições iniciadas por ela). */
+const CORS_RULE_ID = 99001;
+let corsReady = null;
+function ensureCors() {
+  if (!corsReady) {
+    corsReady = chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [CORS_RULE_ID],
+      addRules: [{
+        id: CORS_RULE_ID, priority: 2,
+        action: { type: 'modifyHeaders', responseHeaders: [{ header: 'access-control-allow-origin', operation: 'set', value: '*' }, { header: 'access-control-allow-credentials', operation: 'remove' }] },
+        condition: { requestDomains: ['cdn.syndication.twimg.com', 'api.redgifs.com'], initiatorDomains: [chrome.runtime.id] }
+      }]
+    }).catch((e) => { corsReady = null; console.warn('[BaixaTudo] CORS', e); });
+  }
+  return corsReady;
+}
+ensureCors();
 
 /* =========================================================================
    Sniffer de rede
@@ -697,7 +716,8 @@ async function scanTab(tabId) {
   const frames = await scanFrames(tabId);
   try {
     const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
-    return await BT.addTwitterItems(BT.mergePlayerResults(frames, probes));
+    await ensureCors();
+    return await BT.addRedgifsItems(await BT.addTwitterItems(BT.mergePlayerResults(frames, probes)));
   } catch { return frames; }
 }
 
@@ -820,6 +840,7 @@ const handlers = {
   'download-zip': (m) => handleZip(m),
   'download-all-tab': async (m) => { const tab = await chrome.tabs.get(m.tabId); return downloadAllFromTab(tab); },
   'ensure-referers': async (m) => { await ensureReferers(m.pairs); return { ok: true }; },
+  'ensure-cors': async () => { await ensureCors(); return { ok: true }; },
   'clear-sniffed': (m) => { resetTab(m.tabId); return { ok: true }; },
   'cancel-job': async (m) => {
     await jobsReady;

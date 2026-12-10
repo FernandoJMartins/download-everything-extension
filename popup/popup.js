@@ -206,7 +206,11 @@ async function scan(quiet) {
     const probes = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: BT.probePlayersInPage });
     frames = BT.mergePlayerResults(frames || [], probes);
   } catch { /* página sem acesso */ }
-  try { frames = await BT.addTwitterItems(frames); } catch { /* ok */ }
+  try {
+    if ((frames || []).some(f => f && f.result && ((f.result.tweets && f.result.tweets.length) || (f.result.redgifs && f.result.redgifs.length)))) await chrome.runtime.sendMessage({ type: 'ensure-cors' });
+    frames = await BT.addTwitterItems(frames);
+    frames = await BT.addRedgifsItems(frames);
+  } catch { /* ok */ }
   let sniffed = [];
   try {
     const r = await chrome.runtime.sendMessage({ type: 'get-sniffed', tabId });
@@ -487,6 +491,7 @@ function qualityLabel(it) {
 function displayName(it) {
   if (it.url.startsWith('data:')) return 'imagem embutida';
   const n = BT.baseNameFromUrl(it.url);
+  if (it.name && /(^|\.)video\.twimg\.com$/.test(BT.hostOf(it.url))) return it.name; // X: "usuário id"
   // ex.: "playlist.m3u8" → título do vídeo (ou da página, que é o nome usado ao salvar)
   if (n && BT.isGenericName(n)) { const t = it.name || (it.main && S.tab && S.tab.title); if (t) return t; }
   if (n && !/[{}]/.test(n) && n.length < 140) return n;

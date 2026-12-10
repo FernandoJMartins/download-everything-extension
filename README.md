@@ -31,6 +31,7 @@ Atalho: **Alt + Shift + D** abre a extensão.
 - Arquivos `blob:` e mídias servidas por service worker (ex.: Telegram Web) são baixados de dentro da própria página.
 - Streams HLS (`.m3u8`, inclusive com criptografia AES-128 padrão e áudio separado) e DASH (`.mpd`), convertidos para `.mp4`.
 - **X/Twitter**: vídeos dos tweets baixados como MP4 na maior qualidade (já com áudio), inclusive no feed; fotos em tamanho original.
+- **RedGifs** (inclusive embutido no Reddit): sempre a versão **HD** com áudio, nunca a SD.
 - **Reddit**: vídeos do v.redd.it com áudio e vídeo juntos num único `.mp4`; fotos e galerias em tamanho original.
 - Sites com proteção anti-hotlink (ex.: Erome) recebem o cabeçalho `Referer` correto.
 - Nunca salva página no lugar de mídia: se o site responder com HTML (bloqueio/redirecionamento), o download é cancelado e a extensão tenta outro método — nada de arquivos `.htm`.

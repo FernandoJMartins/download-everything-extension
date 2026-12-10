@@ -456,6 +456,22 @@
         main: !!it.main || undefined, preview: (!it.main && !!it.preview) || undefined
       });
     }
+    // RedGifs: IDs em iframes/links/embeds (o HD é resolvido pela extensão via API)
+    let redgifs, redgifsMain;
+    {
+      const RG = /redgifs\.com\/(?:ifr|watch|i)\/([a-z]+)/i;
+      const found = new Set();
+      const mainSet = new Set();
+      const post = /reddit\.com$/.test(location.hostname) ? /\/comments\//.test(location.pathname) : /redgifs\.com$/.test(location.hostname);
+      for (const el of document.querySelectorAll('iframe[src*="redgifs.com"], a[href*="redgifs.com"], shreddit-embed, [data-url*="redgifs.com"], [src*="redgifs.com/ifr"]')) {
+        const s = el.getAttribute('src') || el.getAttribute('href') || el.getAttribute('data-url') || el.getAttribute('html') || '';
+        const m = RG.exec(s) || RG.exec(el.outerHTML.slice(0, 3000));
+        if (m) { found.add(m[1].toLowerCase()); if (post && (el.tagName === 'IFRAME' || el.tagName === 'SHREDDIT-EMBED')) mainSet.add(m[1].toLowerCase()); }
+      }
+      const self = /redgifs\.com$/.test(location.hostname) && RG.exec(location.href);
+      if (self) { found.add(self[1].toLowerCase()); mainSet.add(self[1].toLowerCase()); }
+      if (found.size) { redgifs = [...found]; redgifsMain = [...mainSet]; }
+    }
     // X / Twitter: IDs dos tweets com vídeo (o vídeo em si é resolvido pela extensão)
     let tweets, tweetMain;
     if (/(^|\.)(x|twitter)\.com$/.test(location.hostname)) {
@@ -473,7 +489,7 @@
       if (tweetMain) store.tweets.add(tweetMain); // tweet aberto: sempre consulta (sem vídeo, a API só não devolve nada)
       tweets = [...store.tweets];
     }
-    return { href: location.href, title: document.title, items, tweets, tweetMain };
+    return { href: location.href, title: document.title, items, tweets, tweetMain, redgifs, redgifsMain };
   };
 
   /* ---------------- Rolagem automática (carrega lazy-load / scroll infinito) ---------------- */
