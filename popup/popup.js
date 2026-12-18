@@ -496,12 +496,8 @@ function qualityLabel(it) {
 }
 function displayName(it) {
   if (it.url.startsWith('data:')) return 'imagem embutida';
-  const n = BT.baseNameFromUrl(it.url);
-  if (it.name && /(^|\.)video\.twimg\.com$/.test(BT.hostOf(it.url))) return it.name; // X: "usuário id"
-  // ex.: "playlist.m3u8" → título do vídeo (ou da página, que é o nome usado ao salvar)
-  if (n && BT.isGenericName(n)) { const t = it.name || (it.main && S.tab && S.tab.title); if (t) return t; }
-  if (n && !/[{}]/.test(n) && n.length < 140) return n;
-  return it.name || (it.url.startsWith('blob:') ? 'arquivo da página' : BT.hostOf(it.url));
+  // mesmo nome que o arquivo vai receber (título em vez de código aleatório)
+  return BT.makeBaseName(it, { title: S.tab && S.tab.title, pageUrl: S.tab && S.tab.url });
 }
 function dimText(it) {
   const p = [];

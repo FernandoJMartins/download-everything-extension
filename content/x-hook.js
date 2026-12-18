@@ -29,7 +29,7 @@
       const key = id + (media.length > 1 ? '_' + (i + 1) : '');
       const prevUser = store[key] && store[key].user;
       store[key] = {
-        id, user: user || prevUser || '', url: vars[0].url, alts: vars.slice(1).map(v => v.url), poster: m.media_url_https || '',
+        id, user: user || prevUser || '', text: (legacy.full_text || legacy.text || (store[key] && store[key].text) || ''), url: vars[0].url, alts: vars.slice(1).map(v => v.url), poster: m.media_url_https || '',
         duration: m.video_info.duration_millis ? m.video_info.duration_millis / 1000 : 0, multi: media.length > 1, n: i + 1
       };
     });
